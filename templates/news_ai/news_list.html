@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="news-list">
+    <h1>{{ instrument.market }}:{{ instrument.symbol }} {{ instrument.name_zh }} - News & AI</h1>
+
+    <section class="ai-summaries">
+        <h2>AI Summaries</h2>
+        {% for summary in summaries %}
+        <div class="summary-card">
+            <h3>Summary - {{ summary.created_at|date:"Y-m-d H:i" }}</h3>
+            <p>{{ summary.result }}</p>
+            <small>Model: {{ summary.model_name }} | Articles analyzed: {{ summary.news_articles.count }}</small>
+        </div>
+        {% empty %}
+        <p>No AI summaries available.</p>
+        {% endfor %}
+    </section>
+
+    <section class="recent-news">
+        <h2>Recent News (Last 7 Days)</h2>
+        {% for article in articles %}
+        <div class="news-card">
+            <h3><a href="{{ article.url }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>
+            <p>{{ article.description|truncatewords:50 }}</p>
+            <small>Source: {{ article.source }} | Published: {{ article.published_at|date:"Y-m-d H:i"|default:"Unknown" }}</small>
+        </div>
+        {% empty %}
+        <p>No recent news articles found.</p>
+        {% endfor %}
+    </section>
+</div>
+{% endblock content %}
