@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="screening-rule-results">
+    <h1>{{ rule.name }} - Results</h1>
+    <p>{{ rule.description }}</p>
+    <p>Market: {{ rule.get_market_display }}</p>
+
+    <h2>Conditions</h2>
+    <ul>
+        {% for condition in rule.conditions.all %}
+        <li>{{ condition.get_field_display }} {{ condition.get_operator_display }} {{ condition.value }}</li>
+        {% empty %}
+        <li>No conditions defined.</li>
+        {% endfor %}
+    </ul>
+
+    <h2>Matched Instruments ({{ results.count }})</h2>
+    {% if results %}
+    <table>
+        <thead>
+            <tr>
+                <th>Symbol</th>
+                <th>Name</th>
+                <th>Market</th>
+                <th>Matched At</th>
+                <th>Matched Values</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for result in results %}
+            <tr>
+                <td>{{ result.instrument.symbol }}</td>
+                <td>{{ result.instrument.name_zh }}</td>
+                <td>{{ result.instrument.market }}</td>
+                <td>{{ result.matched_at|date:"Y-m-d H:i" }}</td>
+                <td>{{ result.matched_values }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>No instruments match the criteria.</p>
+    {% endif %}
+
+    <p><a href="{% url 'screening:rule_list' %}">Back to Rules</a></p>
+</div>
+{% endblock content %}

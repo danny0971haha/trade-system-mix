@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="screening-rule-list">
+    <h1>Screening Rules</h1>
+
+    {% if rules %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Market</th>
+                <th>Description</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for rule in rules %}
+            <tr>
+                <td>{{ rule.name }}</td>
+                <td>{{ rule.get_market_display }}</td>
+                <td>{{ rule.description|truncatewords:20 }}</td>
+                <td>
+                    <a href="{% url 'screening:rule_results' rule.id %}">View Results</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>No active screening rules found.</p>
+    {% endif %}
+</div>
+{% endblock content %}
