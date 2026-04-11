@@ -1,0 +1,22 @@
+[
+  {
+    "Date": "1140409",
+    "Code": "2330",
+    "Name": "台積電",
+    "ClosePrice": "815.00",
+    "DividendYield": "1.75",
+    "PEratio": "18.50",
+    "PBratio": "5.12",
+    "FiscalYearQuarter": "2024Q4"
+  },
+  {
+    "Date": "1140409",
+    "Code": "0050",
+    "Name": "元大台灣50",
+    "ClosePrice": "176.80",
+    "DividendYield": "3.21",
+    "PEratio": "N/A",
+    "PBratio": "-",
+    "FiscalYearQuarter": "2024Q4"
+  }
+]
