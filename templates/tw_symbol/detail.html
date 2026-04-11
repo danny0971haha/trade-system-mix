@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="tw-symbol-detail" x-data="{ activeIndicatorTab: 'sma' }">
+    <h1>{{ instrument.market }}:{{ instrument.symbol }} {{ instrument.name_zh }}</h1>
+
+    <div class="quote-card">
+        <h2>Quote</h2>
+        <p>Status: <span class="freshness-{{ quote.freshness_status|default:'stale' }}">{{ quote.freshness_status|default:"Stale" }}</span></p>
+        {% if quote %}
+        <p>Last Price: {{ quote.last_price }}</p>
+        <p>Open: {{ quote.open_price }} | High: {{ quote.high_price }} | Low: {{ quote.low_price }}</p>
+        {% if quote.volume is not None %}
+        <p>Volume: {{ quote.volume }}</p>
+        {% endif %}
+        <p>As of: {{ quote.quote_date }} {{ quote.quote_time }}</p>
+        {% else %}
+        <p>No recent quote data available.</p>
+        {% endif %}
+    </div>
+
+    {% if latest_ai_summary or recent_news_articles %}
+    <section class="news-ai-preview">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;">
+            <h2>News &amp; AI</h2>
+            <a href="/news/{{ instrument.symbol }}/">View full news page</a>
+        </div>
+
+        {% if latest_ai_summary %}
+        <div class="summary-card">
+            <h3>Latest AI Summary</h3>
+            <p>{{ latest_ai_summary.result|truncatewords:40 }}</p>
+            <small>
+                {{ latest_ai_summary.created_at|date:"Y-m-d H:i" }}
+                {% if latest_ai_summary.news_articles.count %}| Articles analyzed: {{ latest_ai_summary.news_articles.count }}{% endif %}
+            </small>
+        </div>
+        {% endif %}
+
+        {% if recent_news_articles %}
+        <div class="recent-news">
+            <h3>Recent Headlines</h3>
+            <ul>
+                {% for article in recent_news_articles %}
+                <li>
+                    <a href="{{ article.url }}" target="_blank" rel="noopener">{{ article.title }}</a>
+                    <small> — {{ article.source }}{% if article.published_at %}, {{ article.published_at|date:"Y-m-d H:i" }}{% endif %}</small>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <div class="chart-container">
+        <h2>3-Year Chart</h2>
+        <div id="tradingview-chart"></div>
+    </div>
+
+    <div class="indicator-tabs">
+        <h2>Technical Indicators</h2>
+        <button @click="activeIndicatorTab = 'sma'" :class="{ 'active': activeIndicatorTab === 'sma' }">SMA</button>
+        <button @click="activeIndicatorTab = 'ema'" :class="{ 'active': activeIndicatorTab === 'ema' }">EMA</button>
+        <button @click="activeIndicatorTab = 'rsi'" :class="{ 'active': activeIndicatorTab === 'rsi' }">RSI</button>
+        <button @click="activeIndicatorTab = 'macd'" :class="{ 'active': activeIndicatorTab === 'macd' }">MACD</button>
+        
+        <div class="indicator-display" x-show="activeIndicatorTab === 'sma'">
+            <h3>SMA (20-day, 60-day)</h3>
+            <p>Overlay on chart above.</p>
+        </div>
+        <div class="indicator-display" x-show="activeIndicatorTab === 'ema'">
+            <h3>EMA (12-day, 26-day)</h3>
+            <p>Overlay on chart above.</p>
+        </div>
+        <div class="indicator-display" x-show="activeIndicatorTab === 'rsi'">
+            <h3>RSI (14-day)</h3>
+            <p>Current RSI value displayed below chart.</p>
+            <div id="rsi-chart"></div>
+        </div>
+        <div class="indicator-display" x-show="activeIndicatorTab === 'macd'">
+            <h3>MACD (12, 26, 9)</h3>
+            <p>Current MACD displayed below chart.</p>
+            <div id="macd-chart"></div>
+        </div>
+    </div>
+
+    <div class="chip-summary">
+        <h2>Institutional Flows (Last 30 Days)</h2>
+        {% if institutional_flows %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Foreign</th>
+                    <th>Inv. Trust</th>
+                    <th>Dealer</th>
+                    <th>3-Inst. Net</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for flow in institutional_flows %}
+                <tr>
+                    <td>{{ flow.trade_date }}</td>
+                    <td>{{ flow.foreign_net_volume }}</td>
+                    <td>{{ flow.investment_trust_net_volume }}</td>
+                    <td>{{ flow.dealer_net_volume }}</td>
+                    <td>{{ flow.three_institutions_net_volume }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No institutional flow data available.</p>
+        {% endif %}
+        
+        <h2>Margin/Short Balances (Last 30 Days)</h2>
+        {% if margin_short_balances %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Margin Balance</th>
+                    <th>Short Balance</th>
+                    <th>Offsetting Vol</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for msb in margin_short_balances %}
+                <tr>
+                    <td>{{ msb.trade_date }}</td>
+                    <td>{{ msb.margin_balance }}</td>
+                    <td>{{ msb.short_balance }}</td>
+                    <td>{{ msb.offsetting_volume }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No margin/short balance data available.</p>
+        {% endif %}
+    </div>
+
+    <div class="freshness-meta">
+        <h2>Data Freshness</h2>
+        <p>Quote: {{ freshness.quote_freshness }} @ {{ freshness.quote_fetched_at }}</p>
+        <p>Bars: {{ freshness.bars_count }} records up to {{ freshness.latest_bar_date }}</p>
+        <p>Chip: {{ freshness.chip_latest_date }}</p>
+    </div>
+</div>
+
+<script id="chart-data" type="application/json">{{ chart_data_json|safe }}</script>
+<script src="/static/js/chart.js"></script>
+{% endblock content %}
