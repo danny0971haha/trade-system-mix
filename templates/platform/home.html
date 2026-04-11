@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="home-page">
+    <div class="card">
+        <h1>Welcome to Trade System</h1>
+        <p class="text-secondary mb-6">
+            Your comprehensive platform for Taiwan and US stock market analysis, screening, and insights.
+        </p>
+        
+        <div class="mb-6">
+            <h2>Quick Start</h2>
+            <p>Use the search bar above to look up any stock symbol. We support:</p>
+            <ul>
+                <li><strong>Taiwan Stocks</strong> - TWSE and TPEX markets</li>
+                <li><strong>US Stocks</strong> - NYSE and NASDAQ markets</li>
+            </ul>
+        </div>
+        
+        <div class="mb-6">
+            <h2>Features</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--space-6);">
+                <div class="card" style="margin-bottom: 0;">
+                    <h3>TW Stocks</h3>
+                    <p class="text-secondary">Detailed analysis of Taiwan Stock Exchange and Taipei Exchange listed companies.</p>
+                    <a href="{% url 'tw_symbol:symbol_detail' symbol='2330' %}" class="btn">View Example</a>
+                </div>
+                
+                <div class="card" style="margin-bottom: 0;">
+                    <h3>US Stocks</h3>
+                    <p class="text-secondary">Comprehensive data for NYSE and NASDAQ listed securities.</p>
+                    <a href="{% url 'us_symbol:symbol_detail' symbol='AAPL' %}" class="btn">View Example</a>
+                </div>
+                
+                <div class="card" style="margin-bottom: 0;">
+                    <h3>Screening</h3>
+                    <p class="text-secondary">Custom screening rules to find stocks matching your criteria.</p>
+                    <a href="{% url 'screening:rule_list' %}" class="btn">View Rules</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock content %}
