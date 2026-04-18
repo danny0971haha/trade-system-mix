@@ -1,0 +1,103 @@
+{% load static %}
+{% load news_filters %}
+
+<section class="news-ai-preview" data-state="{{ news_state }}">
+  <div class="news-ai-preview__header">
+    <h2 class="news-ai-preview__title">News & AI</h2>
+    <div class="news-ai-preview__actions">
+      <form method="post" 
+            action="{% url 'news_ai:refresh_news' symbol=instrument.symbol %}?{{ instrument_querystring }}" 
+            class="news-action-form" 
+            style="display:inline;"
+            data-testid="symbol-refresh-news-form">
+        {% csrf_token %}
+        <button type="submit"
+                class="news-ai-btn news-ai-btn--secondary"
+                data-testid="symbol-refresh-news"
+                {% if not news_adapter_available %}disabled{% endif %}
+                data-loading-label="Refreshing…">
+          Refresh News
+        </button>
+        {% if not news_adapter_available %}
+        <small class="action-hint" data-testid="symbol-refresh-news-hint">News adapter not configured</small>
+        {% endif %}
+      </form>
+
+      <form method="post" 
+            action="{% url 'news_ai:generate_summary' symbol=instrument.symbol %}?{{ instrument_querystring }}" 
+            class="news-action-form" 
+            style="display:inline;"
+            data-testid="symbol-generate-summary-form">
+        {% csrf_token %}
+        <button type="submit"
+                class="news-ai-btn news-ai-btn--primary"
+                data-testid="symbol-generate-summary"
+                {% if not ai_adapter_available %}disabled{% endif %}
+                data-loading-label="Generating…">
+          Generate AI Summary
+        </button>
+        {% if not ai_adapter_available %}
+        <small class="action-hint" data-testid="symbol-generate-summary-hint">AI adapter not configured</small>
+        {% endif %}
+      </form>
+      
+      <a href="/news/{{ instrument.symbol }}/?{{ instrument_querystring }}" 
+         class="news-ai-btn news-ai-btn--secondary"
+         data-testid="view-full-news">View Full Page</a>
+    </div>
+  </div>
+
+  {% if latest_ai_summary %}
+  <div class="news-ai-preview__summary">
+    <h3>Latest AI Summary</h3>
+    <p class="news-ai-preview__summary-text">
+      {{ latest_ai_summary.result|truncatewords:40 }}
+    </p>
+    <small>
+      {{ latest_ai_summary.created_at|date:"Y-m-d H:i" }}
+      {% if latest_ai_summary.news_articles.count %}| {{ latest_ai_summary.news_articles.count }} articles analyzed{% endif %}
+    </small>
+  </div>
+  {% else %}
+  {% if summary_state == "degraded" %}
+  <div class="news-ai-state news-ai-state--degraded" data-testid="state-degraded-summary-adapter">
+    <div class="news-ai-state__icon">🤖</div>
+    <h3 class="news-ai-state__title">AI Summaries Unavailable</h3>
+    <p class="news-ai-state__message">Ask your administrator to set up the Ollama API key.</p>
+  </div>
+  {% else %}
+  <div class="news-ai-state" data-testid="state-empty-summary-empty">
+    <div class="news-ai-state__icon">🤖</div>
+    <h3 class="news-ai-state__title">No AI Summary Yet</h3>
+    <p class="news-ai-state__message">Generate your first AI summary using the button above.</p>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if recent_news_articles %}
+  <ul class="news-ai-preview__headlines">
+    {% for article in recent_news_articles %}
+    <li class="news-ai-preview__headline-item">
+      <a href="{{ article.url }}" target="_blank" rel="noopener" class="news-ai-preview__headline-link">
+        {{ article.title }}
+        <span class="news-ai-preview__headline-source">· {{ article.source }}{% if article.published_at %} · {{ article.published_at|date:"Y-m-d" }}{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {% if news_state == "degraded" %}
+  <div class="news-ai-state news-ai-state--degraded" data-testid="state-degraded-news-adapter">
+    <div class="news-ai-state__icon">📰</div>
+    <h3 class="news-ai-state__title">News Unavailable</h3>
+    <p class="news-ai-state__message">Ask your administrator to set up the Brave Search API key.</p>
+  </div>
+  {% else %}
+  <div class="news-ai-state" data-testid="state-empty-news-empty">
+    <div class="news-ai-state__icon">📰</div>
+    <h3 class="news-ai-state__title">No Recent News</h3>
+    <p class="news-ai-state__message">Refresh news to fetch the latest articles.</p>
+  </div>
+  {% endif %}
+  {% endif %}
+</section>

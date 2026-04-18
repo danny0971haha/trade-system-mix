@@ -1,147 +1,263 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/news-ai.css' %}">
+{% endblock %}
+
+{% block title %}{{ instrument.market }}:{{ instrument.symbol }} {{ instrument.name_zh }} — Trade System{% endblock %}
+
+{% block page_actions %}
+{% include "partials/action_bar.html" with title=instrument.symbol|add:" "|add:instrument.name_zh subtitle=instrument.market action_url="/news/"|add:instrument.symbol|add:"/?"|add:instrument_querystring action_label="News" action_secondary_url="javascript:location.reload()" action_secondary_label="Refresh" %}
+{% endblock %}
 
 {% block content %}
-<div class="tw-symbol-detail" x-data="{ activeIndicatorTab: 'sma' }">
-    <h1>{{ instrument.market }}:{{ instrument.symbol }} {{ instrument.name_zh }}</h1>
-
-    <div class="quote-card">
-        <h2>Quote</h2>
-        <p>Status: <span class="freshness-{{ quote.freshness_status|default:'stale' }}">{{ quote.freshness_status|default:"Stale" }}</span></p>
+<div class="tw-symbol-detail">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6);">
         {% if quote %}
-        <p>Last Price: {{ quote.last_price }}</p>
-        <p>Open: {{ quote.open_price }} | High: {{ quote.high_price }} | Low: {{ quote.low_price }}</p>
+        {% include "partials/stat_card.html" with label="Last Price" value=quote.last_price trend="flat" %}
+        {% include "partials/stat_card.html" with label="Open" value=quote.open_price trend="flat" %}
+        {% include "partials/stat_card.html" with label="High" value=quote.high_price trend="up" %}
+        {% include "partials/stat_card.html" with label="Low" value=quote.low_price trend="down" %}
         {% if quote.volume is not None %}
-        <p>Volume: {{ quote.volume }}</p>
+        {% include "partials/stat_card.html" with label="Volume" value=quote.volume trend="flat" %}
         {% endif %}
-        <p>As of: {{ quote.quote_date }} {{ quote.quote_time }}</p>
         {% else %}
-        <p>No recent quote data available.</p>
+        {% include "partials/empty_state.html" with icon="📉" title="No Quote Data" message="No recent quote data available for this symbol." %}
         {% endif %}
     </div>
 
-    {% if latest_ai_summary or recent_news_articles %}
-    <section class="news-ai-preview">
-        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;">
-            <h2>News &amp; AI</h2>
-            <a href="/news/{{ instrument.symbol }}/">View full news page</a>
-        </div>
-
-        {% if latest_ai_summary %}
-        <div class="summary-card">
-            <h3>Latest AI Summary</h3>
-            <p>{{ latest_ai_summary.result|truncatewords:40 }}</p>
-            <small>
-                {{ latest_ai_summary.created_at|date:"Y-m-d H:i" }}
-                {% if latest_ai_summary.news_articles.count %}| Articles analyzed: {{ latest_ai_summary.news_articles.count }}{% endif %}
-            </small>
-        </div>
-        {% endif %}
-
-        {% if recent_news_articles %}
-        <div class="recent-news">
-            <h3>Recent Headlines</h3>
-            <ul>
-                {% for article in recent_news_articles %}
-                <li>
-                    <a href="{{ article.url }}" target="_blank" rel="noopener">{{ article.title }}</a>
-                    <small> — {{ article.source }}{% if article.published_at %}, {{ article.published_at|date:"Y-m-d H:i" }}{% endif %}</small>
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
-        {% endif %}
-    </section>
+    {% if quote %}
+    <div class="card" style="margin-bottom: var(--space-6);">
+        <p class="text-secondary" style="margin-bottom: 0;">As of: {{ quote.quote_date }} {{ quote.quote_time }} · Status: <span class="freshness-{{ quote.freshness_status|default:'stale' }}">{{ quote.freshness_status|default:"Stale" }}</span></p>
+    </div>
     {% endif %}
 
-    <div class="chart-container">
-        <h2>3-Year Chart</h2>
+    <section class="card" style="margin-bottom: var(--space-6);">
+        <div class="action-bar">
+            <div>
+                <h2>Manual Alerts</h2>
+                <p class="text-secondary" style="margin-bottom: 0;">Create shared watchlists and manual alert rules from this symbol context.</p>
+            </div>
+            <div class="action-bar-actions">
+                <a href="{% url 'alerts:watchlist_list' %}?symbol={{ instrument.symbol }}&market={{ instrument.market }}" class="btn btn-secondary" data-testid="add-to-watchlist">Add to Watchlist</a>
+                <a href="{% url 'alerts:rule_create' %}?symbol={{ instrument.symbol }}&market={{ instrument.market }}" class="btn" data-testid="create-alert">Create Alert</a>
+            </div>
+        </div>
+    </section>
+
+    {% include "partials/news_ai_preview.html" %}
+
+    <div class="card chart-container" style="margin-bottom: var(--space-6);">
+        <div class="action-bar" style="margin-bottom: var(--space-4);">
+            <h2>Chart <span id="chart-range-label" data-testid="chart-range-label" class="text-secondary" style="font-size: var(--font-size-sm); font-weight: var(--font-weight-normal);">3Y</span></h2>
+            <div class="action-bar-actions">
+                <div class="range-group">
+                    <button class="range-btn" data-range="1m" id="range-1m" data-testid="range-1m">1M</button>
+                    <button class="range-btn" data-range="3m" id="range-3m" data-testid="range-3m">3M</button>
+                    <button class="range-btn" data-range="6m" id="range-6m" data-testid="range-6m">6M</button>
+                    <button class="range-btn" data-range="1y" id="range-1y" data-testid="range-1y">1Y</button>
+                    <button class="range-btn range-btn--active" data-range="3y" id="range-3y" data-testid="range-3y">3Y</button>
+                </div>
+                <button class="btn btn-secondary" id="chart-refresh-btn" data-testid="chart-refresh-btn">Refresh</button>
+            </div>
+        </div>
         <div id="tradingview-chart"></div>
     </div>
 
-    <div class="indicator-tabs">
+    <div class="card indicator-tabs" style="margin-bottom: var(--space-6);">
         <h2>Technical Indicators</h2>
-        <button @click="activeIndicatorTab = 'sma'" :class="{ 'active': activeIndicatorTab === 'sma' }">SMA</button>
-        <button @click="activeIndicatorTab = 'ema'" :class="{ 'active': activeIndicatorTab === 'ema' }">EMA</button>
-        <button @click="activeIndicatorTab = 'rsi'" :class="{ 'active': activeIndicatorTab === 'rsi' }">RSI</button>
-        <button @click="activeIndicatorTab = 'macd'" :class="{ 'active': activeIndicatorTab === 'macd' }">MACD</button>
-        
-        <div class="indicator-display" x-show="activeIndicatorTab === 'sma'">
+        <div class="indicator-tab-group">
+            <button class="indicator-tab indicator-tab--active" data-indicator-tab="sma" id="indicator-tab-sma" data-testid="indicator-tab-sma">SMA</button>
+            <button class="indicator-tab" data-indicator-tab="ema" id="indicator-tab-ema" data-testid="indicator-tab-ema">EMA</button>
+            <button class="indicator-tab" data-indicator-tab="rsi" id="indicator-tab-rsi" data-testid="indicator-tab-rsi">RSI</button>
+            <button class="indicator-tab" data-indicator-tab="macd" id="indicator-tab-macd" data-testid="indicator-tab-macd">MACD</button>
+        </div>
+
+        <div class="indicator-display" id="indicator-desc-sma">
             <h3>SMA (20-day, 60-day)</h3>
-            <p>Overlay on chart above.</p>
+            <p>Simple Moving Average overlay on the main chart.</p>
         </div>
-        <div class="indicator-display" x-show="activeIndicatorTab === 'ema'">
+        <div class="indicator-display indicator-display--hidden" id="indicator-desc-ema">
             <h3>EMA (12-day, 26-day)</h3>
-            <p>Overlay on chart above.</p>
+            <p>Exponential Moving Average overlay on the main chart.</p>
         </div>
-        <div class="indicator-display" x-show="activeIndicatorTab === 'rsi'">
+        <div class="indicator-display indicator-display--hidden" id="indicator-desc-rsi">
             <h3>RSI (14-day)</h3>
-            <p>Current RSI value displayed below chart.</p>
-            <div id="rsi-chart"></div>
+            <p>Relative Strength Index subchart below.</p>
         </div>
-        <div class="indicator-display" x-show="activeIndicatorTab === 'macd'">
+        <div class="indicator-display indicator-display--hidden" id="indicator-desc-macd">
             <h3>MACD (12, 26, 9)</h3>
-            <p>Current MACD displayed below chart.</p>
-            <div id="macd-chart"></div>
+            <p>Moving Average Convergence Divergence subchart below.</p>
         </div>
+
+        <div id="chart-panel-rsi" data-testid="chart-panel-rsi" style="display: none;"></div>
+        <div id="chart-panel-macd" data-testid="chart-panel-macd" style="display: none;"></div>
     </div>
 
-    <div class="chip-summary">
-        <h2>Institutional Flows (Last 30 Days)</h2>
+    <section class="card" data-testid="fundamentals-panel" style="margin-bottom: var(--space-6);">
+        <div class="action-bar" style="margin-bottom: var(--space-4);">
+            <h2>Fundamentals</h2>
+            <div class="action-bar-actions">
+                <div class="range-group">
+                    <button class="range-btn range-btn--active" data-fundamentals-period="Q" data-testid="fundamentals-period-q">Quarterly</button>
+                    <button class="range-btn" data-fundamentals-period="A" data-testid="fundamentals-period-a">Annual</button>
+                </div>
+                <div class="range-group" style="margin-left: var(--space-2);">
+                    <button class="range-btn range-btn--active" data-fundamentals-statement="income" data-testid="fundamentals-statement-income">Income</button>
+                    <button class="range-btn" data-fundamentals-statement="balance" data-testid="fundamentals-statement-balance">Balance</button>
+                    <button class="range-btn" data-fundamentals-statement="cash_flow" data-testid="fundamentals-statement-cash-flow">Cash Flow</button>
+                </div>
+            </div>
+        </div>
+
+        {% if fundamentals.has_data %}
+        <div id="fundamentals-content" data-testid="fundamentals-content">
+            {% for stmt_type, reports in fundamentals.reports.items %}
+            {% if reports %}
+            <div class="fundamentals-statement-block" data-statement-type="{{ stmt_type }}" style="margin-bottom: var(--space-4);">
+                <h3 style="margin-bottom: var(--space-2);">
+                    {% if stmt_type == "income" %}Income Statement
+                    {% elif stmt_type == "balance" %}Balance Sheet
+                    {% elif stmt_type == "cash_flow" %}Cash Flow Statement
+                    {% else %}{{ stmt_type }}{% endif %}
+                </h3>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Period</th>
+                                <th>Revenue</th>
+                                <th>Net Income</th>
+                                <th>EPS</th>
+                                <th>Gross Margin</th>
+                                <th>Operating Margin</th>
+                                <th>Net Margin</th>
+                                <th>ROE</th>
+                                <th>ROA</th>
+                                <th>D/E</th>
+                                <th>Current Ratio</th>
+                                <th>P/E</th>
+                                <th>P/B</th>
+                                <th>Div. Yield</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for report in reports %}
+                            <tr data-period-type="{{ report.period_type }}">
+                                <td>{{ report.report_date }}</td>
+                                <td>{{ report.period_type }}</td>
+                                <td>{{ report.revenue|default:"—" }}</td>
+                                <td>{{ report.net_income|default:"—" }}</td>
+                                <td>{{ report.eps|default:"—" }}</td>
+                                <td>{{ report.gross_margin|default:"—" }}</td>
+                                <td>{{ report.operating_margin|default:"—" }}</td>
+                                <td>{{ report.net_margin|default:"—" }}</td>
+                                <td>{{ report.roe|default:"—" }}</td>
+                                <td>{{ report.roa|default:"—" }}</td>
+                                <td>{{ report.debt_to_equity|default:"—" }}</td>
+                                <td>{{ report.current_ratio|default:"—" }}</td>
+                                <td>{{ report.pe_ratio|default:"—" }}</td>
+                                <td>{{ report.pb_ratio|default:"—" }}</td>
+                                <td>{{ report.dividend_yield|default:"—" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% else %}
+        <div data-testid="fundamentals-empty-state">
+            {% include "partials/empty_state.html" with icon="📋" title="No Fundamentals Data" message="No fundamental report data available for this symbol." %}
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="card" data-testid="chip-panel" style="margin-bottom: var(--space-6);">
+        <div class="action-bar" style="margin-bottom: var(--space-4);">
+            <h2>Institutional Flows</h2>
+            <div class="action-bar-actions">
+                <button class="range-btn range-btn--active" data-chip-sort="date-desc" data-testid="chip-sort-date" id="chip-sort-date-desc">Newest First</button>
+                <button class="range-btn" data-chip-sort="date-asc" data-testid="chip-sort-date-asc" id="chip-sort-date-asc">Oldest First</button>
+                {% if chip_flow_date_range %}
+                <span class="text-secondary" style="margin-left: var(--space-2); font-size: var(--font-size-sm);" data-testid="chip-flow-date-range">{{ chip_flow_date_range }}</span>
+                {% endif %}
+            </div>
+        </div>
+
         {% if institutional_flows %}
-        <table>
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Foreign</th>
-                    <th>Inv. Trust</th>
-                    <th>Dealer</th>
-                    <th>3-Inst. Net</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for flow in institutional_flows %}
-                <tr>
-                    <td>{{ flow.trade_date }}</td>
-                    <td>{{ flow.foreign_net_volume }}</td>
-                    <td>{{ flow.investment_trust_net_volume }}</td>
-                    <td>{{ flow.dealer_net_volume }}</td>
-                    <td>{{ flow.three_institutions_net_volume }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div style="overflow-x: auto;">
+            <table data-testid="chip-flow-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Foreign Net</th>
+                        <th>Inv. Trust Net</th>
+                        <th>Dealer Net</th>
+                        <th>3-Inst. Net</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for flow in institutional_flows %}
+                    <tr>
+                        <td>{{ flow.trade_date }}</td>
+                        <td>{{ flow.foreign_net_volume }}</td>
+                        <td>{{ flow.investment_trust_net_volume }}</td>
+                        <td>{{ flow.dealer_net_volume }}</td>
+                        <td>{{ flow.three_institutions_net_volume }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% else %}
-        <p>No institutional flow data available.</p>
+        <div data-testid="chip-flow-empty-state">
+            {% include "partials/empty_state.html" with icon="🏦" title="No Institutional Flow Data" message="No institutional flow data available for this symbol." %}
+        </div>
         {% endif %}
-        
-        <h2>Margin/Short Balances (Last 30 Days)</h2>
-        {% if margin_short_balances %}
-        <table>
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Margin Balance</th>
-                    <th>Short Balance</th>
-                    <th>Offsetting Vol</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for msb in margin_short_balances %}
-                <tr>
-                    <td>{{ msb.trade_date }}</td>
-                    <td>{{ msb.margin_balance }}</td>
-                    <td>{{ msb.short_balance }}</td>
-                    <td>{{ msb.offsetting_volume }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p>No margin/short balance data available.</p>
-        {% endif %}
-    </div>
 
-    <div class="freshness-meta">
+        <div class="action-bar" style="margin-top: var(--space-6); margin-bottom: var(--space-4);">
+            <h2>Margin / Short Balances</h2>
+            {% if chip_balance_date_range %}
+            <span class="text-secondary" style="margin-left: var(--space-2); font-size: var(--font-size-sm);" data-testid="chip-balance-date-range">{{ chip_balance_date_range }}</span>
+            {% endif %}
+        </div>
+
+        {% if margin_short_balances %}
+        <div style="overflow-x: auto;">
+            <table data-testid="chip-balance-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Margin Balance</th>
+                        <th>Short Balance</th>
+                        <th>Offsetting Vol</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for msb in margin_short_balances %}
+                    <tr>
+                        <td>{{ msb.trade_date }}</td>
+                        <td>{{ msb.margin_balance }}</td>
+                        <td>{{ msb.short_balance }}</td>
+                        <td>{{ msb.offsetting_volume }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div data-testid="chip-balance-empty-state">
+            {% include "partials/empty_state.html" with icon="📊" title="No Margin/Short Data" message="No margin/short balance data available for this symbol." %}
+        </div>
+        {% endif %}
+    </section>
+
+    <div class="card freshness-meta">
         <h2>Data Freshness</h2>
         <p>Quote: {{ freshness.quote_freshness }} @ {{ freshness.quote_fetched_at }}</p>
         <p>Bars: {{ freshness.bars_count }} records up to {{ freshness.latest_bar_date }}</p>
@@ -150,5 +266,92 @@
 </div>
 
 <script id="chart-data" type="application/json">{{ chart_data_json|safe }}</script>
+<script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="/static/js/chart.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var tabs = document.querySelectorAll("[data-indicator-tab]");
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      var indicator = this.getAttribute("data-indicator-tab");
+      document.querySelectorAll(".indicator-display").forEach(function (d) {
+        d.classList.add("indicator-display--hidden");
+      });
+      var desc = document.getElementById("indicator-desc-" + indicator);
+      if (desc) desc.classList.remove("indicator-display--hidden");
+    });
+  });
+
+  var chipSortBtns = document.querySelectorAll("[data-chip-sort]");
+  chipSortBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      chipSortBtns.forEach(function (b) { b.classList.remove("range-btn--active"); });
+      this.classList.add("range-btn--active");
+      var sortDir = this.getAttribute("data-chip-sort");
+      var flowTable = document.querySelector("[data-testid='chip-flow-table']");
+      if (flowTable) {
+        var tbody = flowTable.querySelector("tbody");
+        var rows = Array.from(tbody.querySelectorAll("tr"));
+        rows.sort(function (a, b) {
+          var dateA = a.querySelector("td").textContent.trim();
+          var dateB = b.querySelector("td").textContent.trim();
+          return sortDir === "date-asc" ? dateA.localeCompare(dateB) : dateB.localeCompare(dateA);
+        });
+        rows.forEach(function (row) { tbody.appendChild(row); });
+      }
+    });
+  });
+
+  var fundPeriodBtns = document.querySelectorAll("[data-fundamentals-period]");
+  var fundStmtBtns = document.querySelectorAll("[data-fundamentals-statement]");
+
+  function applyFundamentalsFilters() {
+    var activePeriodBtn = document.querySelector("[data-fundamentals-period].range-btn--active");
+    var activeStmtBtn = document.querySelector("[data-fundamentals-statement].range-btn--active");
+    var selectedPeriod = activePeriodBtn ? activePeriodBtn.getAttribute("data-fundamentals-period") : "Q";
+    var selectedStmt = activeStmtBtn ? activeStmtBtn.getAttribute("data-fundamentals-statement") : "income";
+
+    document.querySelectorAll(".fundamentals-statement-block").forEach(function (block) {
+      var stmtType = block.getAttribute("data-statement-type");
+      var stmtVisible = (selectedStmt === stmtType);
+      if (!stmtVisible) {
+        block.style.display = "none";
+        return;
+      }
+
+      var rows = block.querySelectorAll("tbody tr[data-period-type]");
+      var anyVisible = false;
+      rows.forEach(function (row) {
+        var rowPeriod = row.getAttribute("data-period-type");
+        if (rowPeriod === selectedPeriod) {
+          row.style.display = "";
+          anyVisible = true;
+        } else {
+          row.style.display = "none";
+        }
+      });
+
+      block.style.display = anyVisible ? "" : "none";
+    });
+  }
+
+  fundPeriodBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      fundPeriodBtns.forEach(function (b) { b.classList.remove("range-btn--active"); });
+      this.classList.add("range-btn--active");
+      applyFundamentalsFilters();
+    });
+  });
+
+  fundStmtBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      fundStmtBtns.forEach(function (b) { b.classList.remove("range-btn--active"); });
+      this.classList.add("range-btn--active");
+      applyFundamentalsFilters();
+    });
+  });
+
+  applyFundamentalsFilters();
+});
+</script>
 {% endblock content %}
