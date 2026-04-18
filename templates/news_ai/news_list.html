@@ -1,33 +1,220 @@
 {% extends "base.html" %}
+{% load static %}
+{% load news_filters %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/news-ai.css' %}">
+{% endblock %}
+
+{% block title %}{{ instrument.market }}:{{ instrument.symbol }} News & AI — Trade System{% endblock %}
+
+{% block page_actions %}
+{% include "partials/action_bar.html" with title=instrument.symbol|add:" "|add:instrument.name_zh subtitle="News & AI Analysis" %}
+{% endblock %}
 
 {% block content %}
-<div class="news-list">
-    <h1>{{ instrument.market }}:{{ instrument.symbol }} {{ instrument.name_zh }} - News & AI</h1>
+<div class="news-ai-container" data-testid="news-list-page">
+  
+  <!-- Hero Section -->
+  <header class="news-ai-hero">
+    <h1 class="news-ai-hero__title">{{ instrument.symbol }} {{ instrument.name_zh }}</h1>
+    <p class="news-ai-hero__subtitle">{{ instrument.market }} · News & AI Analysis</p>
+  </header>
 
-    <section class="ai-summaries">
-        <h2>AI Summaries</h2>
-        {% for summary in summaries %}
-        <div class="summary-card">
-            <h3>Summary - {{ summary.created_at|date:"Y-m-d H:i" }}</h3>
-            <p>{{ summary.result }}</p>
-            <small>Model: {{ summary.model_name }} | Articles analyzed: {{ summary.news_articles.count }}</small>
-        </div>
-        {% empty %}
-        <p>No AI summaries available.</p>
-        {% endfor %}
-    </section>
+  <!-- Action Status -->
+  {% if action_status %}
+  <div class="news-ai-status news-ai-status--{{ action_status }}" data-testid="news-action-status">
+    {{ action_message }}
+  </div>
+  {% endif %}
 
-    <section class="recent-news">
-        <h2>Recent News (Last 7 Days)</h2>
-        {% for article in articles %}
-        <div class="news-card">
-            <h3><a href="{{ article.url }}" target="_blank" rel="noopener">{{ article.title }}</a></h3>
-            <p>{{ article.description|truncatewords:50 }}</p>
-            <small>Source: {{ article.source }} | Published: {{ article.published_at|date:"Y-m-d H:i"|default:"Unknown" }}</small>
+  <!-- Action Rail -->
+  <div class="news-ai-actions" data-testid="news-actions">
+    <div class="news-ai-actions__primary">
+      <form method="post" 
+            action="{% url 'news_ai:refresh_news' symbol=instrument.symbol %}?{{ instrument_querystring }}" 
+            class="news-action-form" 
+            data-testid="refresh-news-form">
+        {% csrf_token %}
+        <button type="submit"
+                class="news-ai-btn news-ai-btn--secondary"
+                data-testid="refresh-news"
+                {% if not news_adapter_available %}disabled{% endif %}
+                data-loading-label="Refreshing…">
+          📰 Refresh News
+        </button>
+        {% if not news_adapter_available %}
+        <small class="news-ai-actions__hint" data-testid="refresh-news-hint">
+          News adapter not configured
+        </small>
+        {% endif %}
+      </form>
+
+      <form method="post" 
+            action="{% url 'news_ai:generate_summary' symbol=instrument.symbol %}?{{ instrument_querystring }}" 
+            class="news-action-form" 
+            data-testid="generate-summary-form">
+        {% csrf_token %}
+        <button type="submit"
+                class="news-ai-btn news-ai-btn--primary"
+                data-testid="generate-summary"
+                {% if not ai_adapter_available %}disabled{% endif %}
+                data-loading-label="Generating…">
+          🤖 Generate AI Summary
+        </button>
+        {% if not ai_adapter_available %}
+        <small class="news-ai-actions__hint" data-testid="generate-summary-hint">
+          AI adapter not configured
+        </small>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+
+  <!-- AI Summaries Section -->
+  <section class="news-ai-summaries" data-testid="ai-summaries" data-state="{{ summary_state }}">
+    <div class="news-ai-summaries__header">
+      <h2 class="news-ai-summaries__title">🤖 AI Summaries</h2>
+    </div>
+    
+    {% for summary in summaries %}
+    <div class="news-ai-summary-card" data-testid="summary-card">
+      <div class="news-ai-summary-card__header">
+        <span class="news-ai-summary-card__icon">🤖</span>
+        <span class="news-ai-summary-card__timestamp">{{ summary.created_at|date:"Y-m-d H:i" }}</span>
+      </div>
+      <div class="news-ai-summary-card__content">
+        {{ summary.result }}
+      </div>
+      <div class="news-ai-summary-card__meta">
+        <span>Model: {{ summary.model_name }}</span>
+        <span>Articles: {{ summary.news_articles.count }}</span>
+      </div>
+    </div>
+    {% empty %}
+    {% if summary_state == "degraded" %}
+    <div class="news-ai-state news-ai-state--degraded" data-testid="state-degraded-summary-adapter">
+      <div class="news-ai-state__icon">🤖</div>
+      <h3 class="news-ai-state__title">AI Summaries Unavailable</h3>
+      <p class="news-ai-state__message">The AI analysis adapter is not configured. Ask your administrator to set up the Ollama API key to enable summaries.</p>
+    </div>
+    {% else %}
+    <div class="news-ai-state" data-testid="state-empty-summary-empty">
+      <div class="news-ai-state__icon">🤖</div>
+      <h3 class="news-ai-state__title">No AI Summaries Yet</h3>
+      <p class="news-ai-state__message">Generate your first AI summary by clicking the button above.</p>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </section>
+
+  <!-- News Section -->
+  <section class="news-ai-news-section" data-testid="recent-news" data-state="{{ news_state }}">
+    <div class="news-ai-news-section__header">
+      <h2 class="news-ai-news-section__title">📰 Recent News</h2>
+    </div>
+
+    <!-- Filter Bar -->
+    <form method="get" class="news-ai-filter-bar" data-testid="news-filters">
+      <input type="hidden" name="market" value="{{ instrument.market }}">
+      
+      <div class="news-ai-filter-group">
+        <label class="news-ai-filter-group__label" for="filter-source">Source</label>
+        <select id="filter-source" 
+                name="source" 
+                class="news-ai-filter-group__select"
+                data-testid="filter-source">
+          <option value="">All sources</option>
+          {% for src in available_sources %}
+          <option value="{{ src }}" {% if source_filter == src %}selected{% endif %}>{{ src }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      
+      <div class="news-ai-filter-group">
+        <label class="news-ai-filter-group__label" for="filter-date-from">From</label>
+        <input type="date" 
+               id="filter-date-from" 
+               name="date_from" 
+               value="{{ date_from }}"
+               class="news-ai-filter-group__input"
+               data-testid="filter-date-from">
+      </div>
+      
+      <div class="news-ai-filter-group">
+        <label class="news-ai-filter-group__label" for="filter-date-to">To</label>
+        <input type="date" 
+               id="filter-date-to" 
+               name="date_to" 
+               value="{{ date_to }}"
+               class="news-ai-filter-group__input"
+               data-testid="filter-date-to">
+      </div>
+      
+      <div class="news-ai-filter-actions">
+        <button type="submit" class="news-ai-btn news-ai-btn--primary" data-testid="filter-apply">Apply</button>
+        <a href="{% url 'news_ai:news_list' symbol=instrument.symbol %}?{{ instrument_querystring }}" 
+           class="news-ai-btn news-ai-btn--secondary" 
+           data-testid="filter-clear">Clear</a>
+      </div>
+    </form>
+
+    <!-- Results Metadata -->
+    <div class="news-ai-results-meta">
+      <span class="news-ai-results-count">{{ articles.paginator.count }} articles found{% if source_filter %} · Source: {{ source_filter }}{% endif %}{% if date_from or date_to %} · Date: {{ date_from|default:"All" }} to {{ date_to|default:"All" }}{% endif %}</span>
+    </div>
+
+    <!-- News Cards -->
+    <div class="news-ai-card-list">
+      {% for article in articles %}
+      <div class="news-ai-news-card" data-testid="news-card">
+        <h3 class="news-ai-news-card__title">
+          <a href="{{ article.url }}" target="_blank" rel="noopener">{{ article.title }}</a>
+        </h3>
+        <p class="news-ai-news-card__description">
+          {{ article.description|clean_description|truncatewords:50 }}
+        </p>
+        
+        <div class="news-ai-news-card__meta">
+          <span class="news-ai-news-card__source">{{ article.source }}</span>
+          <span>{{ article.published_at|date:"Y-m-d H:i"|default:"Unknown" }}</span>
         </div>
-        {% empty %}
-        <p>No recent news articles found.</p>
-        {% endfor %}
-    </section>
+      </div>
+      {% empty %}
+      {% if news_state == "degraded" %}
+      <div class="news-ai-state news-ai-state--degraded" data-testid="state-degraded-news-adapter">
+        <div class="news-ai-state__icon">📰</div>
+        <h3 class="news-ai-state__title">News Unavailable</h3>
+        <p class="news-ai-state__message">The news adapter is not configured. Ask your administrator to set up the Brave Search API key to enable news fetching.</p>
+      </div>
+      {% else %}
+      <div class="news-ai-state" data-testid="state-empty-news-empty">
+        <div class="news-ai-state__icon">📰</div>
+        <h3 class="news-ai-state__title">No Recent News</h3>
+        <p class="news-ai-state__message">No news articles found for this symbol. Click 'Refresh News' above to fetch the latest articles.</p>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+
+    <!-- Pagination -->
+    <div class="news-ai-pagination">
+      {% include "partials/pagination.html" with page_obj=page_obj querystring=filter_querystring %}
+    </div>
+  </section>
+
 </div>
+
+<script>
+document.querySelectorAll('.news-action-form').forEach(function(form) {
+  form.addEventListener('submit', function() {
+    var btn = form.querySelector('button[type="submit"]');
+    var loadingLabel = btn.getAttribute('data-loading-label');
+    if (loadingLabel) {
+      btn.textContent = loadingLabel;
+    }
+    btn.disabled = true;
+  });
+});
+</script>
 {% endblock content %}
